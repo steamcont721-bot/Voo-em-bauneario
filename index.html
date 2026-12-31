@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voo no Balneário 3D — Night Metropolis</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #070b18; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; }
+    #canvas-container { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: none; flex-direction: column; justify-content: space-between; padding: 14px;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .panel {
+      background: rgba(8, 12, 28, 0.72);
+      border: 1px solid rgba(100, 210, 255, 0.28);
+      backdrop-filter: blur(8px);
+      border-radius: 12px; padding: 10px 14px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    }
+    .stats { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #7dd3fc; }
+    .stat-val { font-size: 18px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .mode-badge {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: linear-gradient(135deg, #0ea5e9, #a855f7); letter-spacing: 0.6px;
+    }
+
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-small {
+      background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    .btn-small:hover, .btn-small.active { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+
+    .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    #minimap {
+      width: 136px; height: 136px; border-radius: 12px;
+      border: 2px solid rgba(56, 189, 248, 0.5);
+      background: rgba(5, 10, 22, 0.85);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .tips { font-size: 12px; color: #cbd5e1; line-height: 1.45; }
+    .tips kbd {
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #fff;
+    }
+
+    #action-prompt {
+      position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, rgba(14,165,233,0.92), rgba(168,85,247,0.92));
+      padding: 10px 18px; border-radius: 999px; font-weight: 700; font-size: 14px;
+      box-shadow: 0 8px 28px rgba(14,165,233,0.4);
+      display: none; pointer-events: auto; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+
+    /* Menu */
+    #menu {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      background: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.55), rgba(5, 8, 20, 0.92));
+      backdrop-filter: blur(6px); z-index: 20; padding: 20px;
+    }
+    #menu h1 {
+      font-size: clamp(28px, 6vw, 52px); font-weight: 900; letter-spacing: -0.5px;
+      background: linear-gradient(90deg, #38bdf8, #e879f9, #fb923c);
+      -webkit-background-clip: text; color: transparent;
+      margin-bottom: 8px;
+    }
+    #menu p { color: #cbd5e1; max-width: 540px; margin-bottom: 22px; font-size: 15px; line-height: 1.5; }
+    .time-select { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; justify-content: center; }
+    .time-btn {
+      padding: 10px 16px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.35);
+      background: rgba(15,23,42,0.8); color: #e2e8f0; font-weight: 600; cursor: pointer;
+    }
+    .time-btn.active { border-color: #38bdf8; background: linear-gradient(135deg, #0284c7, #7e22ce); color: #fff; }
+    #start-btn {
+      padding: 15px 38px; font-size: 17px; font-weight: 800; letter-spacing: 0.8px;
+      border: none; border-radius: 999px; cursor: pointer; color: #fff;
+      background: linear-gradient(90deg, #06b6d4, #8b5cf6, #ec4899);
+      box-shadow: 0 10px 30px rgba(139, 92, 246, 0.45);
+      transition: transform 0.15s;
+    }
+    #start-btn:hover { transform: scale(1.04); }
+
+    /* Controles Touch */
+    #touch-controls {
+      position: fixed; inset: 0; pointer-events: none; display: none;
+    }
+    .touch-pad {
+      position: fixed; bottom: 20px; left: 16px; display: grid;
+      grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 6px;
+      pointer-events: auto;
+    }
+    .touch-actions {
+      position: fixed; bottom: 20px; right: 16px; display: flex; flex-direction: column; gap: 8px;
+      pointer-events: auto;
+    }
+    .t-btn {
+      background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(125, 211, 252, 0.45);
+      color: #fff; border-radius: 10px; font-size: 16px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      min-width: 46px; min-height: 46px; padding: 0 12px;
+    }
+    .t-btn:active { background: rgba(14, 165, 233, 0.75); }
+    @media (max-width: 768px) {
+      .tips { display: none; }
+      #minimap { width: 104px; height: 104px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="menu">
+    <h1>VOO NO BALNEÁRIO 3D</h1>
+    <p>Night Metropolis Gigante (2400×2400m) — Pilote entre arranha-céus iluminados, pouse na pista ou na areia e aperte <b>F</b> para sair do avião e andar pela cidade.</p>
+    <div class="time-select">
+      <button class="time-btn active" data-time="night">🌙 Noite Neon</button>
+      <button class="time-btn" data-time="sunset">🌅 Pôr do Sol</button>
+      <button class="time-btn" data-time="day">☀️ Dia Tropical</button>
+    </div>
+    <button id="start-btn">DECOLAR AGORA</button>
+  </div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="panel stats">
+        <div>
+          <div class="stat-label">Velocidade</div>
+          <div class="stat-val" id="speed-val">0 km/h</div>
+        </div>
+        <div>
+          <div class="stat-label">Altitude</div>
+          <div class="stat-val" id="alt-val">0 m</div>
+        </div>
+        <div>
+          <div class="stat-label">Anéis</div>
+          <div class="stat-val" id="score-val">0</div>
+        </div>
+        <span class="mode-badge" id="mode-badge">AVIÃO</span>
+      </div>
+      <div class="controls-top">
+        <button class="btn-small active" data-time="night">Noite</button>
+        <button class="btn-small" data-time="sunset">Pôr do Sol</button>
+        <button class="btn-small" data-time="day">Dia</button>
+        <button class="btn-small" id="btn-gear">Trem: Baixo</button>
+        <button class="btn-small" id="btn-mute">🔊 Som</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <canvas id="minimap" width="140" height="140"></canvas>
+      <div class="panel tips" id="tips-box">
+        <b>Avião:</b> <kbd>W</kbd>/<kbd>S</kbd> Acelerar/Frear &nbsp;|&nbsp; <kbd>A</kbd>/<kbd>D</kbd> Virar &nbsp;|&nbsp; <kbd>↑</kbd>/<kbd>↓</kbd> Subir/Descer &nbsp;|&nbsp; <kbd>Shift</kbd> Turbo &nbsp;|&nbsp; <kbd>G</kbd> Trem de Pouso &nbsp;|&nbsp; <kbd>F</kbd> Sair/Entrar
+      </div>
+    </div>
+  </div>
+
+  <div id="action-prompt">Pressione F para sair do avião</div>
+
+  <div id="touch-controls">
+    <div class="touch-pad">
+      <div></div>
+      <div class="t-btn" data-key="KeyW">W</div>
+      <div></div>
+      <div class="t-btn" data-key="KeyA">A</div>
+      <div class="t-btn" data-key="KeyS">S</div>
+      <div class="t-btn" data-key="KeyD">D</div>
+    </div>
+    <div class="touch-actions">
+      <div class="t-btn" data-key="ArrowUp">▲</div>
+      <div class="t-btn" data-key="ArrowDown">▼</div>
+      <div class="t-btn" id="touch-f">F</div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // ====== ÁUDIO SINTETIZADO (Web Audio API) ======
+    let audioCtx = null, engineOsc = null, engineGain = null, muted = false;
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      engineOsc = audioCtx.createOscillator();
+      engineGain = audioCtx.createGain();
+      engineOsc.type = 'sawtooth';
+      engineOsc.frequency.value = 55;
+      engineGain.gain.value = 0.0;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 260;
+      engineOsc.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(audioCtx.destination);
+      engineOsc.start();
+    }
+    function playRingSound() {
+      if (!audioCtx || muted) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, audioCtx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.26);
+    }
+
+    // ====== CENA, CÂMERA E RENDERER ======
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 4500);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // ====== TEXTURAS PROCEDURAIS ======
+    function makeBuildingTexture(litColor, darkColor, rows = 24, cols = 10) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = darkColor;
+      ctx.fillRect(0, 0, c.width, c.height);
+      const w = c.width / cols, h = c.height / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const lit = Math.random() > 0.38;
+          ctx.fillStyle = lit ? litColor : '#0f172a';
+          ctx.fillRect(col * w + 3, r * h + 4, w - 6, h - 8);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeRoadTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 1500; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.04})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      ctx.fillStyle = '#facc15';
+      for (let y = 0; y < 256; y += 64) ctx.fillRect(124, y, 8, 36);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(8, 0, 6, 256);
+      ctx.fillRect(242, 0, 6, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 30);
+      return tex;
+    }
+
+    function makeSandTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d4b483';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) {
+        const shade = Math.random() > 0.5 ? 'rgba(255,245,220,0.16)' : 'rgba(130,95,55,0.14)';
+        ctx.fillStyle = shade;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(20, 40);
+      return tex;
+    }
+
+    // ====== LUZES E CLIMA ======
+    const hemiLight = new THREE.HemisphereLight(0x60a5fa, 0x0f172a, 0.9);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    sunLight.position.set(450, 500, -300);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 50;
+    sunLight.shadow.camera.far = 1800;
+    const d = 500;
+    sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    const cityGlowLight = new THREE.PointLight(0x38bdf8, 1.8, 1200);
+    cityGlowLight.position.set(-140, 120, 0);
+    scene.add(cityGlowLight);
+
+    const pinkGlowLight = new THREE.PointLight(0xe879f9, 1.4, 1100);
+    pinkGlowLight.position.set(-140, 100, -450);
+    scene.add(pinkGlowLight);
+
+    scene.fog = new THREE.FogExp2(0x0b1124, 0.0007);
+    let currentTime = 'night';
+
+    function applyTimeOfDay(mode) {
+      currentTime = mode;
+      document.querySelectorAll('[data-time]').forEach(b => {
+        b.classList.toggle('active', b.dataset.time === mode);
+      });
+      if (mode === 'night') {
+        scene.background = new THREE.Color(0x070b1a);
+        scene.fog.color.setHex(0x0b1124);
+        scene.fog.density = 0.00065;
+        sunLight.color.setHex(0x93c5fd);
+        sunLight.intensity = 0.85;
+        sunLight.position.set(300, 420, -250);
+        hemiLight.color.setHex(0x38bdf8);
+        hemiLight.groundColor.setHex(0x1e1b4b);
+        hemiLight.intensity = 0.85;
+        cityGlowLight.intensity = 2.4;
+        pinkGlowLight.intensity = 1.9;
+        renderer.toneMappingExposure = 1.35;
+      } else if (mode === 'sunset') {
+        scene.background = new THREE.Color(0xfb7185);
+        scene.fog.color.setHex(0xf472b6);
+        scene.fog.density = 0.00072;
+        sunLight.color.setHex(0xffb36b);
+        sunLight.intensity = 2.1;
+        sunLight.position.set(600, 160, -450);
+        hemiLight.color.setHex(0xfda4af);
+        hemiLight.groundColor.setHex(0x4c1d95);
+        hemiLight.intensity = 1.1;
+        cityGlowLight.intensity = 0.5;
+        pinkGlowLight.intensity = 0.4;
+        renderer.toneMappingExposure = 1.15;
+      } else {
+        scene.background = new THREE.Color(0x60a5fa);
+        scene.fog.color.setHex(0x93c5fd);
+        scene.fog.density = 0.00045;
+        sunLight.color.setHex(0xfff7ed);
+        sunLight.intensity = 2.2;
+        sunLight.position.set(500, 620, 220);
+        hemiLight.color.setHex(0xbae6fd);
+        hemiLight.groundColor.setHex(0x475569);
+        hemiLight.intensity = 1.15;
+        cityGlowLight.intensity = 0.0;
+        pinkGlowLight.intensity = 0.0;
+        renderer.toneMappingExposure = 1.05;
+      }
+    }
+
+    // ====== MUNDO GIGANTE 2400 x 2400 ======
+    const WORLD_HALF = 1200;
+
+    // Solo da Cidade
+    const cityGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(1400, 2400),
+      new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.9 })
+    );
+    cityGround.rotation.x = -Math.PI / 2;
+    cityGround.position.set(-700, 0, 0);
+    cityGround.receiveShadow = true;
+    scene.add(cityGround);
+
+    // Praia (areia)
+    const beach = new THREE.Mesh(
+      new THREE.PlaneGeometry(130, 2400),
+      new THREE.MeshStandardMaterial({ map: makeSandTexture(), roughness: 0.95 })
+    );
+    beach.rotation.x = -Math.PI / 2;
+    beach.position.set(65, 0.05, 0);
+    beach.receiveShadow = true;
+    scene.add(beach);
+
+    // Mar
+    const seaGeo = new THREE.PlaneGeometry(1200, 2400, 28, 48);
+    const seaMat = new THREE.MeshStandardMaterial({
+      color: 0x0369a1, roughness: 0.18, metalness: 0.72, transparent: true, opacity: 0.92
+    });
+    const sea = new THREE.Mesh(seaGeo, seaMat);
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(730, -0.3, 0);
+    scene.add(sea);
+
+    // Avenida Atlântica (larga)
+    const roadTex = makeRoadTexture();
+    const avenue = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 2400),
+      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.65, metalness: 0.1 })
+    );
+    avenue.rotation.x = -Math.PI / 2;
+    avenue.position.set(-21, 0.1, 0);
+    avenue.receiveShadow = true;
+    scene.add(avenue);
+
+    // Calçadão
+    const boardwalk = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 0.35, 2400),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 })
+    );
+    boardwalk.position.set(7, 0.17, 0);
+    boardwalk.receiveShadow = true;
+    scene.add(boardwalk);
+
+    // Pista de pouso iluminada
+    const runway = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 460),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 })
+    );
+    runway.rotation.x = -Math.PI / 2;
+    runway.position.set(-85, 0.12, 0);
+    runway.receiveShadow = true;
+    scene.add(runway);
+
+    for (let z = -220; z <= 220; z += 28) {
+      const dash = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.4, 14),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(-85, 0.16, z);
+      scene.add(dash);
+
+      const lightL = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      lightL.position.set(-101, 0.5, z);
+      scene.add(lightL);
+      const lightR = lightL.clone();
+      lightR.position.x = -69;
+      scene.add(lightR);
+    }
+
+    // Píer no mar
+    const pier = new THREE.Mesh(
+      new THREE.BoxGeometry(240, 2.2, 22),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+    );
+    pier.position.set(220, 2.2, -160);
+    scene.add(pier);
+
+    // Arranha-céus iluminados
+    const buildingTexList = [
+      makeBuildingTexture('#fde68a', '#1e293b'),
+      makeBuildingTexture('#7dd3fc', '#0f172a'),
+      makeBuildingTexture('#f5d0fe', '#1f1635'),
+      makeBuildingTexture('#a7f3d0', '#112222')
+    ];
+    const buildings = [];
+    for (let i = 0; i < 120; i++) {
+      const bx = -135 - Math.floor(Math.random() * 8) * 65 - Math.random() * 18;
+      const bz = -1050 + Math.random() * 2100;
+      const bw = 24 + Math.random() * 28;
+      const bd = 24 + Math.random() * 28;
+      const bh = 55 + Math.random() * 210;
+      const mat = new THREE.MeshStandardMaterial({
+        map: buildingTexList[i % buildingTexList.length],
+        emissive: 0x222a44,
+        emissiveIntensity: 0.65,
+        roughness: 0.35,
+        metalness: 0.5
+      });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+      b.position.set(bx, bh / 2, bz);
+      b.castShadow = true;
+      b.receiveShadow = true;
+      scene.add(b);
+      buildings.push({ x: bx, z: bz, hw: bw / 2, hd: bd / 2, h: bh });
+
+      // Luz vermelha de topo
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      beacon.position.set(bx, bh + 1.2, bz);
+      scene.add(beacon);
+    }
+
+    // Palmeiras e postes no calçadão
+    for (let z = -1000; z <= 1000; z += 55) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 9, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      pole.position.set(2, 4.5, z);
+      scene.add(pole);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      lamp.position.set(0.8, 9.1, z);
+      scene.add(lamp);
+
+      if (z % 110 === 0) {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 11, 8), new THREE.MeshStandardMaterial({ color: 0x78553a }));
+        trunk.position.set(16, 5.5, z + 15);
+        scene.add(trunk);
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 0), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+        crown.position.set(16, 11.2, z + 15);
+        scene.add(crown);
+      }
+    }
+
+    // ====== PERSONAGEM ORGÂNICO (PILOTO E NPCs) ======
+    function createHuman(shirtColor = 0x0ea5e9, pantsColor = 0x1e293b, skinColor = 0xf1c27d) {
+      const group = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+      const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 });
+      const pants = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.9, 12), shirt);
+      torso.position.y = 1.25; torso.castShadow = true;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), skin);
+      head.position.y = 1.98; head.castShadow = true;
+      group.add(head);
+
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.65, 10), skin);
+      leftArm.position.set(-0.42, 1.32, 0);
+      const rightArm = leftArm.clone();
+      rightArm.position.x = 0.42;
+      group.add(leftArm, rightArm);
+
+      const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.78, 10), pants);
+      leftLeg.position.set(-0.15, 0.42, 0);
+      const rightLeg = leftLeg.clone();
+      rightLeg.position.x = 0.15;
+      group.add(leftLeg, rightLeg);
+
+      group.userData = { leftArm, rightArm, leftLeg, rightLeg };
+      return group;
+    }
+
+    const playerChar = createHuman(0x38bdf8, 0x0f172a);
+    playerChar.visible = false;
+    scene.add(playerChar);
+
+    // NPCs andando pelo calçadão e praia
+    const npcs = [];
+    const shirtPalette = [0xf43f5e, 0x22c55e, 0xeab308, 0xa855f7, 0xf97316, 0x06b6d4];
+    for (let i = 0; i < 36; i++) {
+      const npc = createHuman(shirtPalette[i % shirtPalette.length], 0x1e293b);
+      npc.position.set(10 + Math.random() * 55, 0.35, -700 + Math.random() * 1400);
+      scene.add(npc);
+      npcs.push({ mesh: npc, speed: 1.5 + Math.random() * 2.2, dir: Math.random() > 0.5 ? 1 : -1, phase: Math.random() * 6 });
+    }
+
+    // Carros na Avenida Atlântica
+    const cars = [];
+    const carColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xf8fafc, 0xa855f7];
+    for (let i = 0; i < 22; i++) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 1.0, 5.2),
+        new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], metalness: 0.7, roughness: 0.25 })
+      );
+      body.position.y = 0.85;
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.85, 2.8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 })
+      );
+      cabin.position.set(0, 1.65, -0.2);
+      const headL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.9, 0.85, 2.62);
+      const headR = headL.clone(); headR.position.x = 0.9;
+      const tailL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tailL.position.set(-0.9, 0.85, -2.62);
+      const tailR = tailL.clone(); tailR.position.x = 0.9;
+      car.add(body, cabin, headL, headR, tailL, tailR);
+
+      const dir = i % 2 === 0 ? 1 : -1;
+      car.position.set(dir === 1 ? -12 : -30, 0.12, -900 + Math.random() * 1800);
+      if (dir === -1) car.rotation.y = Math.PI;
+      scene.add(car);
+      cars.push({ mesh: car, dir, speed: 24 + Math.random() * 20 });
+    }
+
+    // ====== AVIÃO 3D ======
+    const plane = new THREE.Group();
+    const fuselageMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.65, roughness: 0.2 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.5, roughness: 0.3 });
+
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 7.6, 16), fuselageMat);
+    fuselage.rotation.x = Math.PI / 2; fuselage.castShadow = true;
+    plane.add(fuselage);
+
+    const cockpit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.75, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.95, roughness: 0.08 })
+    );
+    cockpit.scale.set(1, 0.7, 1.8);
+    cockpit.position.set(0, 0.58, 1.2);
+    plane.add(cockpit);
+
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.18, 1.85), fuselageMat);
+    wings.position.set(0, 0.05, 0.3); wings.castShadow = true;
+    plane.add(wings);
+
+    const tailWing = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 1.1), accentMat);
+    tailWing.position.set(0, 0.25, -3.2);
+    plane.add(tailWing);
+
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.7, 1.4), accentMat);
+    fin.position.set(0, 1.0, -3.15);
+    plane.add(fin);
+
+    const propeller = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.22, 0.12), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+    propeller.position.set(0, 0, 3.95);
+    plane.add(propeller);
+
+    // Trem de pouso
+    const gearGroup = new THREE.Group();
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+    [[-1.8, -1.0, 0.4], [1.8, -1.0, 0.4], [0, -0.95, 2.8]].forEach(([x, y, z]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(x, y, z);
+      gearGroup.add(w);
+    });
+    plane.add(gearGroup);
+
+    // Luzes de navegação
+    const navL = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    navL.position.set(-5.2, 0.05, 0.3);
+    const navR = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    navR.position.set(5.2, 0.05, 0.3);
+    plane.add(navL, navR);
+
+    plane.position.set(-85, 2.2, 180);
+    plane.rotation.y = Math.PI;
+    scene.add(plane);
+
+    // Anéis dourados colecionáveis
+    const rings = [];
+    for (let i = 0; i < 24; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(9, 0.85, 10, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      ring.position.set(-120 + Math.random() * 260, 28 + Math.random() * 140, -900 + Math.random() * 1800);
+      scene.add(ring);
+      rings.push(ring);
+    }
+
+    // ====== ESTADO E CONTROLES ======
+    let started = false, inPlane = true, gearDown = true, score = 0;
+    let speed = 0, yaw = Math.PI, pitch = 0, roll = 0;
+    const keys = {};
+
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyG' && started && inPlane) {
+        gearDown = !gearDown;
+        gearGroup.visible = gearDown;
+        document.getElementById('btn-gear').textContent = `Trem: ${gearDown ? 'Baixo' : 'Recolhido'}`;
+      }
+      if (e.code === 'KeyF' && started) toggleMode();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    document.querySelectorAll('.t-btn[data-key]').forEach(btn => {
+      const k = btn.dataset.key;
+      btn.addEventListener('touchstart', e => { e.preventDefault(); keys[k] = true; });
+      btn.addEventListener('touchend', e => { e.preventDefault(); keys[k] = false; });
+    });
+    document.getElementById('touch-f').addEventListener('touchstart', e => { e.preventDefault(); toggleMode(); });
+    document.getElementById('action-prompt').addEventListener('click', toggleMode);
+
+    function toggleMode() {
+      if (inPlane) {
+        if (plane.position.y < 10 && speed < 38) {
+          inPlane = false;
+          playerChar.visible = true;
+          playerChar.position.set(plane.position.x + 4, 0.25, plane.position.z);
+          document.getElementById('mode-badge').textContent = 'A PÉ';
+          document.getElementById('tips-box').innerHTML =
+            '<b>A pé:</b> <kbd>W</kbd>/<kbd>S</kbd> Andar &nbsp;|&nbsp; <kbd>A</kbd>/<kbd>D</kbd> Virar &nbsp;|&nbsp; <kbd>Shift</kbd> Correr &nbsp;|&nbsp; <kbd>F</kbd> Entrar no avião';
+        }
+      } else if (playerChar.position.distanceTo(plane.position) < 16) {
+        inPlane = true;
+        playerChar.visible = false;
+        document.getElementById('mode-badge').textContent = 'AVIÃO';
+        document.getElementById('tips-box').innerHTML =
+          '<b>Avião:</b> <kbd>W</kbd>/<kbd>S</kbd> Acelerar/Frear &nbsp;|&nbsp; <kbd>A</kbd>/<kbd>D</kbd> Virar &nbsp;|&nbsp; <kbd>↑</kbd>/<kbd>↓</kbd> Subir/Descer &nbsp;|&nbsp; <kbd>Shift</kbd> Turbo &nbsp;|&nbsp; <kbd>G</kbd> Trem &nbsp;|&nbsp; <kbd>F</kbd> Sair';
+      }
+    }
+
+    document.querySelectorAll('[data-time]').forEach(btn => {
+      btn.addEventListener('click', () => applyTimeOfDay(btn.dataset.time));
+    });
+    document.getElementById('btn-gear').addEventListener('click', () => {
+      gearDown = !gearDown;
+      gearGroup.visible = gearDown;
+      document.getElementById('btn-gear').textContent = `Trem: ${gearDown ? 'Baixo' : 'Recolhido'}`;
+    });
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      muted = !muted;
+      document.getElementById('btn-mute').textContent = muted ? '🔇 Mudo' : '🔊 Som';
+    });
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      initAudio();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      started = true;
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      if ('ontouchstart' in window) document.getElementById('touch-controls').style.display = 'block';
+    });
+
+    // ====== MINIMAPA ======
+    const mm = document.getElementById('minimap');
+    const mmCtx = mm.getContext('2d');
+    function drawMinimap() {
+      mmCtx.clearRect(0, 0, mm.width, mm.height);
+      mmCtx.fillStyle = '#071326';
+      mmCtx.fillRect(0, 0, mm.width, mm.height);
+      const sx = mm.width / (WORLD_HALF * 2);
+      const sz = mm.height / (WORLD_HALF * 2);
+      mmCtx.fillStyle = '#0369a1';
+      mmCtx.fillRect(mm.width * 0.54, 0, mm.width * 0.46, mm.height);
+      mmCtx.fillStyle = '#d4b483';
+      mmCtx.fillRect(mm.width * 0.5, 0, mm.width * 0.04, mm.height);
+      mmCtx.fillStyle = '#334155';
+      mmCtx.fillRect(((-85 + WORLD_HALF) * sx) - 2, ((-230 + WORLD_HALF) * sz), 4, 460 * sz);
+
+      const target = inPlane ? plane.position : playerChar.position;
+      const px = (target.x + WORLD_HALF) * sx;
+      const pz = (target.z + WORLD_HALF) * sz;
+      mmCtx.fillStyle = '#38bdf8';
+      mmCtx.beginPath();
+      mmCtx.arc(px, pz, 4, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+
+    // ====== LOOP PRINCIPAL ======
+    const clock = new THREE.Clock();
+    const camPos = new THREE.Vector3(-85, 16, 210);
+    applyTimeOfDay('night');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      // Ondas suaves do mar
+      const posAttr = seaGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i), y = posAttr.getY(i);
+        posAttr.setZ(i, Math.sin(x * 0.03 + t * 2.0) * 0.7 + Math.cos(y * 0.025 + t * 1.6) * 0.5);
+      }
+      posAttr.needsUpdate = true;
+
+      // Carros e NPCs
+      cars.forEach(c => {
+        c.mesh.position.z += c.dir * c.speed * dt;
+        if (c.mesh.position.z > 1100) c.mesh.position.z = -1100;
+        if (c.mesh.position.z < -1100) c.mesh.position.z = 1100;
+      });
+      npcs.forEach(n => {
+        n.mesh.position.z += n.dir * n.speed * dt;
+        if (n.mesh.position.z > 900 || n.mesh.position.z < -900) n.dir *= -1;
+        n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI;
+        const swing = Math.sin(t * 7 + n.phase) * 0.45;
+        n.mesh.userData.leftLeg.rotation.x = swing;
+        n.mesh.userData.rightLeg.rotation.x = -swing;
+        n.mesh.userData.leftArm.rotation.x = -swing * 0.7;
+        n.mesh.userData.rightArm.rotation.x = swing * 0.7;
+      });
+
+      rings.forEach(r => { r.rotation.y += dt * 1.5; });
+
+      if (started) {
+        const promptEl = document.getElementById('action-prompt');
+        if (inPlane) {
+          const boost = keys['ShiftLeft'] || keys['ShiftRight'] ? 1.65 : 1.0;
+          if (keys['KeyW']) speed = Math.min(185 * boost, speed + 55 * dt);
+          else if (keys['KeyS']) speed = Math.max(0, speed - 65 * dt);
+          else speed = Math.max(0, speed - 8 * dt);
+
+          const turn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+          yaw += turn * (speed > 2 ? 1.35 : 0.7) * dt;
+          roll += (turn * 0.52 - roll) * Math.min(1, dt * 6);
+
+          const climb = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
+          if (speed > 22 || plane.position.y > 2.2) {
+            pitch += (climb * 0.45 - pitch) * Math.min(1, dt * 5);
+          } else {
+            pitch += (0 - pitch) * dt * 6;
+          }
+
+          plane.position.x += Math.sin(yaw) * speed * dt;
+          plane.position.z += Math.cos(yaw) * speed * dt;
+          plane.position.y += Math.sin(pitch) * speed * dt;
+
+          if (plane.position.y < 1.3) {
+            plane.position.y = 1.3;
+            pitch = Math.max(0, pitch);
+          }
+          plane.position.x = Math.max(-WORLD_HALF + 30, Math.min(WORLD_HALF - 30, plane.position.x));
+          plane.position.z = Math.max(-WORLD_HALF + 30, Math.min(WORLD_HALF - 30, plane.position.z));
+
+          plane.rotation.set(pitch, yaw, roll, 'YXZ');
+          propeller.rotation.z += (6 + speed * 0.65) * dt;
+
+          // Checar anéis
+          rings.forEach(r => {
+            if (r.visible && plane.position.distanceTo(r.position) < 12) {
+              r.visible = false;
+              score++;
+              playRingSound();
+              document.getElementById('score-val').textContent = score;
+            }
+          });
+
+          // Câmera dinâmica com FOV de velocidade
+          const targetFov = 62 + Math.min(20, speed * 0.11);
+          camera.fov += (targetFov - camera.fov) * dt * 4;
+          camera.updateProjectionMatrix();
+
+          const behind = new THREE.Vector3(0, 6.5, -21).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+          camPos.lerp(plane.position.clone().add(behind), Math.min(1, dt * 6));
+          camera.position.copy(camPos);
+          camera.lookAt(plane.position.x, plane.position.y + 1.5, plane.position.z);
+
+          if (engineOsc && engineGain) {
+            engineOsc.frequency.value = 52 + speed * 0.9;
+            engineGain.gain.value = muted ? 0 : Math.min(0.06, 0.015 + speed * 0.0003);
+          }
+
+          promptEl.style.display = (plane.position.y < 10 && speed < 38) ? 'block' : 'none';
+          promptEl.textContent = 'Pressione F para sair do avião';
+          document.getElementById('speed-val').textContent = `${Math.round(speed * 2)} km/h`;
+          document.getElementById('alt-val').textContent = `${Math.max(0, Math.round(plane.position.y - 1.3))} m`;
+        } else {
+          const move = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+          const turn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+          const walkSpeed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 20 : 10;
+          playerChar.rotation.y += turn * 2.8 * dt;
+          playerChar.position.x += Math.sin(playerChar.rotation.y) * move * walkSpeed * dt;
+          playerChar.position.z += Math.cos(playerChar.rotation.y) * move * walkSpeed * dt;
+          const swing = move !== 0 ? Math.sin(t * 10) * 0.55 : 0;
+          playerChar.userData.leftLeg.rotation.x = swing;
+          playerChar.userData.rightLeg.rotation.x = -swing;
+          playerChar.userData.leftArm.rotation.x = -swing * 0.7;
+          playerChar.userData.rightArm.rotation.x = swing * 0.7;
+
+          const behind = new THREE.Vector3(0, 4.2, -9.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerChar.rotation.y);
+          camPos.lerp(playerChar.position.clone().add(behind), Math.min(1, dt * 7));
+          camera.position.copy(camPos);
+          camera.lookAt(playerChar.position.x, playerChar.position.y + 1.6, playerChar.position.z);
+
+          if (engineGain) engineGain.gain.value = 0;
+          const near = playerChar.position.distanceTo(plane.position) < 16;
+          promptEl.style.display = near ? 'block' : 'none';
+          promptEl.textContent = 'Pressione F para entrar no avião';
+          document.getElementById('speed-val').textContent = `${move !== 0 ? Math.round(walkSpeed) : 0} km/h`;
+          document.getElementById('alt-val').textContent = `0 m`;
+        }
+        drawMinimap();
+      } else {
+        camera.position.set(Math.sin(t * 0.12) * 180 - 60, 110, Math.cos(t * 0.12) * 180);
+        camera.lookAt(-60, 35, 0);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
